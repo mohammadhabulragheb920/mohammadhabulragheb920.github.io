@@ -1,7 +1,10 @@
-/* Abu Al-Ragheb Tires — site analytics (Umami + Microsoft Clarity).
+/* Abu Al-Ragheb Tires — site analytics (Umami + Microsoft Clarity + Google Analytics 4).
  * Umami: traffic sources, UTM campaigns, pages, time on site, countries/devices, Core Web Vitals, and the
  *        business events below (cookieless).
  * Clarity: heatmaps and session recordings (inputs and numbers masked by default).
+ * GA4:     the same customer actions, so Google Analytics and Search Console can report them. Event names in
+ *          GA4 carry a _click suffix (whatsapp_click, call_click, directions_click, ...); whatsapp_click and
+ *          call_click are marked as key events in the GA4 property.
  * Runs only on the live domain, so local previews and CI (Lighthouse) are never tracked.
  * Events, one per customer action, each with page + lang + target:
  *   whatsapp    — any wa.me link (target = sales-jo | faz3a | dubai | number; size = tire size if the message has one)
@@ -16,6 +19,7 @@
   var CFG = {
     umamiWebsiteId: '76b73c32-7342-4966-b915-85aa1a8585c2',
     clarityProjectId: 'yw5b690ooq',
+    ga4MeasurementId: 'G-2DV0CVBS5D',
     domain: 'abualraghebtires.com'
   };
   var LINES = { '962775040601': 'sales-jo', '962775040602': 'faz3a', '971507678529': 'dubai' };
@@ -52,6 +56,18 @@
     window.clarity('set', 'lang', lang);
     window.clarity('set', 'section', section);
     if (branch) window.clarity('set', 'branch', branch);
+  }
+
+  // Google Analytics 4 (official gtag loader)
+  if (/^G-[A-Z0-9]+$/.test(CFG.ga4MeasurementId)) {
+    var g = document.createElement('script');
+    g.async = true;
+    g.src = 'https://www.googletagmanager.com/gtag/js?id=' + CFG.ga4MeasurementId;
+    document.head.appendChild(g);
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+    window.gtag('js', new Date());
+    window.gtag('config', CFG.ga4MeasurementId, { site_lang: lang, site_section: section, site_branch: branch || undefined });
   }
 
   var SOCIAL = /(^|\.)(instagram\.com|facebook\.com|fb\.com|tiktok\.com|linktr\.ee|youtube\.com|youtu\.be|x\.com|twitter\.com|snapchat\.com)$/i;
@@ -92,6 +108,15 @@
     if (ev.topic) data.topic = ev.topic;
     try { if (window.umami && window.umami.track) window.umami.track(ev.name, data); } catch (e) {}
     try { if (window.clarity) { window.clarity('event', ev.name); window.clarity('upgrade', ev.name); } } catch (e) {}
+    try {
+      if (window.gtag) {
+        var gp = { link_target: ev.target, site_lang: lang, site_section: section };
+        if (branch) gp.site_branch = branch;
+        if (ev.size) gp.tire_size = ev.size;
+        if (ev.topic) gp.topic = ev.topic;
+        window.gtag('event', ev.name + '_click', gp);
+      }
+    } catch (e) {}
   }
 
   document.addEventListener('click', function (e) {
